@@ -5,10 +5,10 @@
     "pages/profile/profile"
   ],
   "window": {
-    "navigationBarTitleText": "双人扑克",
-    "navigationBarBackgroundColor": "#ffffff",
-    "navigationBarTextStyle": "black",
-    "backgroundColor": "#f5f7fa",
+    "navigationBarTitleText": "双人斗地主",
+    "navigationBarBackgroundColor": "#091914",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#091914",
     "backgroundTextStyle": "light"
   },
   "style": "v2",

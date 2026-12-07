@@ -247,8 +247,8 @@ function canBeatCards(cards, topCards) {
     const top = analyzeCombo(topCards);
     if (!top) return true;
 
-    if (mine.type === 'rocket') return true;
     if (top.type === 'rocket') return false;
+    if (mine.type === 'rocket') return true;
 
     if (mine.type === 'bomb') {
         if (top.type === 'bomb') return mine.main > top.main;
@@ -258,6 +258,103 @@ function canBeatCards(cards, topCards) {
 
     if (mine.type !== top.type || mine.length !== top.length) return false;
     return mine.main > top.main;
+}
+
+// 同点数牌等价。每种点数组合只保留一组花色，提示不会在等价牌之间循环。
+function findPlays(hand, topCards) {
+    const top = analyzeCombo(topCards);
+    if (top && top.type === 'rocket') return [];
+    const groups = Array.from({ length: 18 }, function () { return []; });
+    sortTable(hand).forEach(function (code) {
+        groups[power(parse(code).rank)].push(code);
+    });
+    const ranks = groups.map(function (_, rank) { return rank; })
+        .filter(function (rank) { return groups[rank].length; });
+    const moves = [];
+    const seen = new Set();
+
+    function add(codes) {
+        const combo = analyzeCombo(codes);
+        if (!combo || !canBeatCards(codes, topCards)) return;
+        const signature = sortTable(codes).join(',');
+        if (seen.has(signature)) return;
+        seen.add(signature);
+        const used = {};
+        codes.forEach(function (code) {
+            const rank = power(parse(code).rank);
+            used[rank] = (used[rank] || 0) + 1;
+        });
+        const splits = Object.keys(used).reduce(function (total, rank) {
+            return total + (used[rank] < groups[rank].length ? groups[rank].length - 1 : 0);
+        }, 0);
+        moves.push({
+            codes: codes,
+            combo: combo,
+            splits: splits,
+            special: combo.type === 'rocket' ? 2 : (combo.type === 'bomb' ? 1 : 0),
+            strength: Object.keys(used).reduce(function (total, rank) { return total + rank * used[rank]; }, 0),
+        });
+    }
+
+    function wants(type, length) {
+        return !top || (top.type === type && top.length === length);
+    }
+
+    function leadScore(move) {
+        return move.codes.length - 2 * move.splits;
+    }
+
+    ranks.forEach(function (rank) {
+        const group = groups[rank];
+        if (wants('single', 1)) add(group.slice(0, 1));
+        if (group.length >= 2 && wants('pair', 2)) add(group.slice(0, 2));
+        if (group.length === 4) add(group);
+        if (group.length < 3) return;
+        ranks.filter(function (wing) { return wing !== rank; }).forEach(function (wing) {
+            if (wants('triple_single', 4)) add(group.slice(0, 3).concat(groups[wing][0]));
+            if (groups[wing].length >= 2 && wants('triple_pair', 5)) {
+                add(group.slice(0, 3).concat(groups[wing].slice(0, 2)));
+            }
+        });
+    });
+    if (groups[16].length && groups[17].length) add(groups[16].concat(groups[17]));
+
+    function runs(copies, minLength, visit) {
+        for (let first = 3; first <= 14; first++) {
+            let body = [];
+            for (let rank = first; rank <= 14 && groups[rank].length >= copies; rank++) {
+                body = body.concat(groups[rank].slice(0, copies));
+                if (rank - first + 1 >= minLength) visit(body, first, rank);
+            }
+        }
+    }
+    runs(1, 5, function (body) { if (wants('straight', body.length)) add(body); });
+    runs(2, 3, function (body) { if (wants('pair_straight', body.length)) add(body); });
+    runs(3, 2, function (body, first, last) {
+        const count = last - first + 1;
+        if (wants('airplane', body.length)) add(body);
+        const wings = ranks.filter(function (rank) { return rank < first || rank > last; });
+
+        function addWings(index, remaining, codes, pairs) {
+            if (!remaining) { add(body.concat(codes)); return; }
+            if (index === wings.length) return;
+            const group = groups[wings[index]];
+            const size = pairs ? 2 : 1;
+            const limit = Math.min(remaining, pairs ? Math.min(1, Math.floor(group.length / 2)) : group.length);
+            for (let take = 0; take <= limit; take++) {
+                addWings(index + 1, remaining - take, codes.concat(group.slice(0, take * size)), pairs);
+            }
+        }
+        if (wants('airplane_single', count * 4)) addWings(0, count, [], false);
+        if (wants('airplane_pair', count * 5)) addWings(0, count, [], true);
+    });
+
+    return moves.sort(function (a, b) {
+        const immediate = Number(b.codes.length === hand.length) - Number(a.codes.length === hand.length);
+        return immediate || a.special - b.special ||
+            (top ? a.splits - b.splits : leadScore(b) - leadScore(a)) ||
+            a.combo.main - b.combo.main || a.strength - b.strength;
+    }).map(function (move) { return move.codes; });
 }
 
 function comboText(codes) {
@@ -284,7 +381,7 @@ function makeRound(startSeat, roundNo) {
     };
 }
 
-module.exports = {
+const cardRules = {
     SUITS: SUITS,
     createDeck: createDeck,
     shuffle: shuffle,
@@ -296,6 +393,10 @@ module.exports = {
     dealHands: dealHands,
     analyzeCombo: analyzeCombo,
     canBeatCards: canBeatCards,
+    findPlays: findPlays,
     comboText: comboText,
     makeRound: makeRound,
 };
+
+if (typeof module !== 'undefined' && module.exports) module.exports = cardRules;
+else globalThis.PokerCards = cardRules;

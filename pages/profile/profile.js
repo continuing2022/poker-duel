@@ -12,7 +12,7 @@ Page({
         loading: true,
         errorMessage: '',
         nickname: '扑克玩家',
-        avatar: '',
+        avatar: '/assets/cards/lounge-avatar.jpg',
         wins: 0,
         losses: 0,
         rounds: 0,
@@ -55,7 +55,10 @@ Page({
             const results = state.results || [];
             let roomWins = 0;
             let roomLosses = 0;
-            if (results.length) {
+            if (state.wins && (Number(state.wins[1]) || Number(state.wins[2]))) {
+                roomWins = Number(state.wins[seat]) || 0;
+                roomLosses = Number(state.wins[seat === 1 ? 2 : 1]) || 0;
+            } else if (results.length) {
                 results.forEach(function (item) {
                     if (item.winner === seat) roomWins++;
                     else roomLosses++;
@@ -79,7 +82,7 @@ Page({
         this.setData({
             loading: false,
             nickname: me.nickname || '扑克玩家',
-            avatar: me.avatar || '',
+            avatar: me.avatar || '/assets/cards/lounge-avatar.jpg',
             wins: wins,
             losses: losses,
             rounds: rounds,

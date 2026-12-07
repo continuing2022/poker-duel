@@ -1,147 +1,142 @@
-<view class="page">
+<view class="game" bindtouchstart="onAudioGesture">
     <view wx:if="{{loading}}" class="state-card">
         <view class="spinner"></view>
-        <text class="state-text">正在连接牌桌…</text>
+        <text>正在连接牌桌…</text>
     </view>
-
     <view wx:elif="{{errorMessage}}" class="state-card">
-        <text class="state-icon">!</text>
         <text class="state-title">无法进入牌桌</text>
-        <text class="state-text">{{errorMessage}}</text>
-        <button class="primary-button" bindtap="onLeave">返回首页</button>
+        <text>{{errorMessage}}</text>
+        <button class="outline-button" bindtap="onLeave">返回大厅</button>
     </view>
-
     <block wx:else>
-        <view class="topbar">
-            <view class="room-title">
-                <text class="room-label">房间 {{code}}</text>
-                <text class="sound-link" bindtap="onTestSound">音效试听</text>
+        <view class="game-head">
+            <view class="game-identity">
+                <text class="game-title">{{practice ? '单人练习' : '好友牌桌'}}</text>
+                <button wx:if="{{!practice}}" class="room-code" bindtap="onCopyCode">{{copied ? '已复制' : '房间 ' + code + ' · 复制'}}</button>
+                <text wx:else class="game-subtitle">与电脑切磋</text>
             </view>
-            <view class="top-actions">
-                <text class="copy" bindtap="onCopyCode">{{copied ? '已复制' : '复制房间号'}}</text>
-                <text class="profile-link" bindtap="onProfile">个人中心</text>
-                <button class="invite-button" open-type="share">邀请好友</button>
-            </view>
-        </view>
-
-        <view class="summary">
-            <view class="summary-left">
-                <text class="round-chip">第 {{round}} 轮</text>
-                <text class="summary-sub">剩余 {{remaining}} 张 · 本轮不抓</text>
-            </view>
-            <view class="summary-wins">
-                <text>你 <b>{{myWins}}</b></text>
-                <text class="summary-sep">:</text>
-                <text><b>{{opponentWins}}</b> 对手</text>
+            <view class="game-tools">
+                <button class="chip-button" data-panel="history" bindtap="openPanel">记录</button>
+                <button class="chip-button" data-panel="audio" bindtap="openPanel">声音</button>
             </view>
         </view>
 
-        <view class="players">
-            <view class="player-card">
+        <view wx:if="{{connectionLost}}" class="connection-note">连接中断 · 正在重连</view>
+
+        <view class="score-strip">
+            <text>第 {{round}} 轮</text>
+            <view class="score">
+                <text>我</text><text class="score-number">{{myWins}}</text><text class="score-divider">:</text>
+                <text class="score-number">{{opponentWins}}</text><text>对手</text>
+            </view>
+            <text class="score-end">每人 16 张</text>
+        </view>
+
+        <view class="felt">
+            <view class="felt-line"></view>
+            <view class="opponent {{isPlaying && !myTurn ? 'opponent-active' : ''}}">
                 <image class="avatar" src="{{opponentAvatar}}" mode="aspectFill" />
-                <view class="player-info">
-                    <text class="player-name">{{opponentNickname}}</text>
-                    <text class="player-sub">手牌 {{opponentCount}} 张</text>
+                <view class="seat-info">
+                    <text class="seat-name">{{opponentNickname}}</text>
+                    <text class="seat-note">{{hasOpponent ? (isPlaying || finished ? '手牌 ' + opponentCount + ' 张' : '已入座') : '好友尚未加入'}}</text>
                 </view>
-                <view class="turn-badge" wx:if="{{isPlaying && !myTurn}}">思考中</view>
+                <view wx:if="{{opponentCount}}" class="card-stack {{opponentCount <= 2 ? 'low-stack' : ''}}">
+                    <view class="back-card back-card-offset"></view>
+                    <view class="back-card"><text>{{opponentCount}}</text></view>
+                </view>
             </view>
-        </view>
 
-        <view class="table">
-            <text class="table-hint">{{statusText}}</text>
-            <view wx:if="{{topViews.length > 0}}" class="table-combo">
-                <text class="combo-chip">{{topComboLabel}}</text>
-                <view class="table-cards">
-                    <view wx:for="{{topViews}}" wx:key="code" wx:for-index="idx"
-                        class="table-card {{item.color}} {{item.joker ? 'art-card' : ''}}"
-                        style="z-index:{{idx}}">
-                        <image wx:if="{{item.joker}}" class="card-art" src="{{item.art}}" mode="aspectFit" />
-                        <block wx:else>
-                            <text class="table-rank">{{item.label}}</text>
-                            <text class="table-suit">{{item.symbol}}</text>
-                        </block>
+            <view class="play-surface">
+                <text class="felt-suit">♠</text>
+                <view wx:for="{{[pulseKey]}}" wx:key="*this" class="table-event">
+                    <text class="turn-label {{myTurn || iWon ? 'highlight' : ''}} {{finished ? 'result-title' : ''}}">{{statusText}}</text>
+                    <view wx:if="{{topViews.length}}" class="table-combo {{dramatic ? 'special-combo' : ''}}">
+                        <text class="combo-name">{{comboLabel}}</text>
+                        <text class="combo-owner">{{topOwner}}</text>
                     </view>
+                    <view wx:if="{{topViews.length}}" class="table-cards">
+                        <view wx:for="{{topViews}}" wx:for-item="card" wx:key="code" class="face table-card {{card.color}}">
+                            <text class="rank {{card.joker ? 'joker-rank' : ''}}">{{card.label}}</text>
+                            <text class="corner-suit">{{card.symbol}}</text>
+                            <image wx:if="{{card.joker}}" class="face-art" src="{{card.art}}" mode="aspectFit" />
+                            <text wx:else class="center-suit">{{card.symbol}}</text>
+                        </view>
+                    </view>
+                    <text wx:else class="table-note">{{tableNote}}</text>
                 </view>
-                <text class="table-detail">{{topText}}</text>
-            </view>
-            <view wx:else class="empty-table">
-                <text>桌面暂无牌</text>
-                <text class="empty-sub">由上一轮最后出牌的人先出</text>
             </view>
         </view>
 
-        <view class="my-area">
-            <view class="my-head">
-                <image class="avatar small" src="{{myAvatar}}" mode="aspectFill" />
-                <text class="my-name">{{myNickname}}</text>
-                <text class="my-count">手牌 {{myCount}} · 已选 {{selectedCount}}</text>
+        <view wx:if="{{isPlaying || finished}}" class="hand-area {{myTurn ? 'hand-active' : ''}}">
+            <view class="hand-head">
+                <image class="avatar avatar-small {{myTurn ? 'active-avatar' : ''}}" src="{{myAvatar}}" mode="aspectFill" />
+                <view class="seat-info">
+                    <text class="seat-name">{{myTurn ? '轮到你' : myNickname}}</text>
+                    <text class="seat-note">{{myCount}} 张手牌{{selectedCount ? ' · 已选 ' + selectedCount : ''}}</text>
+                </view>
+                <view wx:if="{{myTurn}}" class="timer {{countdown <= 10 ? 'urgent' : ''}}">
+                    <text>{{countdown}} 秒</text>
+                    <view class="timer-track"><view class="timer-fill" style="width:{{timerWidth}}%"></view></view>
+                </view>
             </view>
-            <view class="hand">
-                <view wx:for="{{myHand}}" wx:key="code" wx:for-index="index"
-                    class="card {{item.color}} {{item.joker ? 'art-card' : ''}} {{item.selected ? 'selected' : ''}}"
-                    style="z-index:{{index}};margin-left:{{item.ml}}rpx"
+            <view wx:if="{{myHand.length}}" class="hand">
+                <view wx:for="{{myHand}}" wx:key="code"
+                    class="face hand-card {{item.color}} {{item.selected ? 'selected' : ''}}"
+                    style="margin-left:{{item.margin}}rpx"
+                    role="button" aria-label="{{item.text}}" aria-selected="{{item.selected}}"
                     data-code="{{item.code}}" bindtap="toggleSelect">
-                    <image wx:if="{{item.joker}}" class="card-art" src="{{item.art}}" mode="aspectFit" />
-                    <block wx:else>
-                        <text class="card-rank">{{item.label}}</text>
-                        <text class="card-suit">{{item.symbol}}</text>
-                    </block>
+                    <text class="rank {{item.joker ? 'joker-rank' : (item.label === '10' ? 'ten' : '')}}">{{item.label}}</text>
+                    <text class="corner-suit">{{item.symbol}}</text>
+                    <image wx:if="{{item.joker}}" class="face-art" src="{{item.art}}" mode="aspectFit" />
+                    <text wx:else class="center-suit">{{item.symbol}}</text>
                 </view>
-                <view wx:if="{{myHand.length === 0}}" class="no-card">{{handPlaceholder}}</view>
             </view>
-            <text class="selection-hint {{selectionReady ? 'ready' : ''}}">{{selectionHint}}</text>
-        </view>
-
-        <view wx:if="{{finished}}" class="result-panel {{iWon ? 'win' : 'lose'}}">
-            <block wx:if="{{iWon}}">
-                <view class="firework">
-                    <view class="ring"></view>
-                    <view class="ray" style="transform:rotate(0deg)"><view class="spark"></view></view>
-                    <view class="ray" style="transform:rotate(45deg)"><view class="spark"></view></view>
-                    <view class="ray" style="transform:rotate(90deg)"><view class="spark"></view></view>
-                    <view class="ray" style="transform:rotate(135deg)"><view class="spark"></view></view>
-                    <view class="ray" style="transform:rotate(180deg)"><view class="spark"></view></view>
-                    <view class="ray" style="transform:rotate(225deg)"><view class="spark"></view></view>
-                    <view class="ray" style="transform:rotate(270deg)"><view class="spark"></view></view>
-                    <view class="ray" style="transform:rotate(315deg)"><view class="spark"></view></view>
-                </view>
-            </block>
-            <text wx:else class="cry-emoji">😭</text>
-            <text class="result-title">{{iWon ? '你赢了！' : '你输啦！'}}</text>
-            <text class="result-detail">{{winnerText}}</text>
-        </view>
-
-        <view class="actions">
-            <button wx:if="{{waitingForPlayer}}" class="primary-button" disabled>等待另一位玩家加入</button>
-            <button wx:elif="{{canRequest}}" class="primary-button" loading="{{busy}}" disabled="{{busy}}" bindtap="onStartRequest">
-                {{finished ? '重新洗牌，再来一轮' : '开始发牌'}}
-            </button>
-            <button wx:elif="{{requestingByMe}}" class="quiet-button" loading="{{busy}}" disabled="{{busy}}" bindtap="onCancelRequest">已请求，点此取消</button>
-            <button wx:elif="{{canAccept}}" class="primary-button" loading="{{busy}}" disabled="{{busy}}" bindtap="onAccept">
-                {{requestIsRestart ? '接受重新开始' : '接受开始'}}
-            </button>
-            <block wx:else>
-                <view wx:if="{{myTurn && isPlaying}}" class="timer-row">
-                    <view class="timer {{countdown <= 10 ? 'urgent' : ''}}">
-                        <text class="timer-num">{{countdown}}</text>
-                        <text class="timer-unit">秒</text>
-                    </view>
-                </view>
-                <view class="action-row">
-                    <button class="play-button" loading="{{busy}}" disabled="{{busy || !myTurn || !selectionReady}}" bindtap="onSubmitPlay">出牌</button>
-                    <button class="pass-button" loading="{{busy}}" disabled="{{busy || !canPass}}" bindtap="onPass">不出</button>
-                </view>
-                <button class="clear-button" bindtap="clearSelection">清空选择</button>
-            </block>
-            <button class="text-button" bindtap="onLeave">退出房间</button>
-        </view>
-
-        <view class="log-card">
-            <text class="log-title">最近出牌</text>
-            <view wx:for="{{history}}" wx:key="id" class="log-row {{item.mine ? 'mine' : ''}}">
-                <text>{{item.text}}</text>
+            <view wx:if="{{isPlaying}}" class="selection-row">
+                <text class="selection-hint {{selectionReady ? 'ready' : ''}}">{{selectionHint}}</text>
+                <button wx:if="{{selectedCount}}" class="text-button" disabled="{{busy}}" bindtap="clearSelection">清空</button>
             </view>
-            <view wx:if="{{history.length === 0}}" class="log-empty">还没有出牌记录</view>
+        </view>
+
+        <view class="controls">
+            <block wx:if="{{isPlaying}}">
+                <button class="outline-button" disabled="{{busy || !canPass || connectionLost}}" bindtap="onPass">不出</button>
+                <button class="outline-button" disabled="{{busy || !myTurn}}" bindtap="onHint">提示</button>
+                <button class="gold-button" disabled="{{busy || !selectionReady || connectionLost}}" bindtap="onSubmitPlay">出牌</button>
+            </block>
+            <button wx:elif="{{waitingForPlayer}}" class="gold-button" open-type="share">邀请好友</button>
+            <button wx:elif="{{canRequest}}" class="gold-button" loading="{{busy}}" disabled="{{busy}}" bindtap="onStartRequest">
+                {{finished ? '再来一轮' : '发起开局'}}
+            </button>
+            <button wx:elif="{{requestingByMe}}" class="outline-button" disabled="{{busy}}" bindtap="onCancelRequest">取消请求</button>
+            <block wx:elif="{{canAccept}}">
+                <button class="outline-button" disabled="{{busy}}" bindtap="onCancelRequest">暂不开局</button>
+                <button class="gold-button" loading="{{busy}}" disabled="{{busy}}" bindtap="onAccept">{{requestIsRestart ? '接受续局' : '接受开局'}}</button>
+            </block>
+        </view>
+
+        <view class="game-footer">
+            <button class="text-button" bindtap="onLeave">‹ 返回大厅</button>
+            <button wx:if="{{!practice && !waitingForPlayer}}" class="text-button" open-type="share">邀请好友 ›</button>
         </view>
     </block>
+
+    <view wx:if="{{panel}}" class="scrim" bindtap="closePanel">
+        <view class="sheet" catchtap="keepPanelOpen">
+            <view class="sheet-head">
+                <text>{{panel === 'audio' ? '声音设置' : '本轮出牌记录'}}</text>
+                <button class="chip-button" bindtap="closePanel">关闭</button>
+            </view>
+            <block wx:if="{{panel === 'audio'}}">
+                <view class="sheet-row"><text>背景音乐</text><switch checked="{{music}}" color="#b98b46" data-name="music" bindchange="onAudioSetting" /></view>
+                <view class="sheet-row"><text>牌桌音效</text><switch checked="{{effects}}" color="#b98b46" data-name="effects" bindchange="onAudioSetting" /></view>
+            </block>
+            <scroll-view wx:else scroll-y class="history-list"
+                style="height:{{history.length > 6 ? 420 : (history.length || 1) * 70}}rpx">
+                <view wx:for="{{history}}" wx:key="id" class="history-row">
+                    <text>{{item.name}}</text><text>{{item.text}}</text>
+                </view>
+                <text wx:if="{{!history.length}}" class="seat-note">本轮还没有出牌记录</text>
+            </scroll-view>
+        </view>
+    </view>
 </view>

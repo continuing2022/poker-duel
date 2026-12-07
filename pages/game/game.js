@@ -1,91 +1,92 @@
 const cards = require('../../utils/cards');
+const match = require('../../utils/match');
 const store = require('../../utils/room-store');
 const sound = require('../../utils/sound');
 const profileUtil = require('../../utils/profile');
 const { cloud } = require('../../utils/cloud');
 
-function clone(obj) {
-    return JSON.parse(JSON.stringify(obj));
-}
-
-function topCardsOf(state) {
-    if (!state.top) return [];
-    if (state.top.cards) return state.top.cards;
-    if (state.top.card) return [state.top.card];
-    return [];
-}
+const AVATAR = '/assets/cards/lounge-avatar.jpg';
+const NO_SELECTION = '点选手牌，或用「提示」选一组';
+const NETWORK_RETRY_MS = 2000;
 
 function profileOf(room, seat) {
     const profile = seat === 1 ? room.owner_profile : room.player2_profile;
     return {
-        nickname: (profile && profile.nickname) || '扑克玩家',
-        avatar: (profile && profile.avatar) || '/assets/icon.png',
+        nickname: profile && profile.nickname || '扑克玩家',
+        avatar: profile && profile.avatar || AVATAR,
     };
+}
+
+function lastMove(state) {
+    const history = state.history || [];
+    return history[history.length - 1];
+}
+
+function turnKey(state) {
+    const last = lastMove(state);
+    return state.status === 'playing'
+        ? [state.round || 1, state.turn, last && last.time, last && last.type].join('|')
+        : '';
 }
 
 Page({
     data: {
-        code: '',
-        roomReady: false,
         loading: true,
         errorMessage: '',
-        round: 1,
-        remaining: 22,
-        seat: 0,
-        myNickname: '',
-        opponentNickname: '',
-        myAvatar: '/assets/icon.png',
-        opponentAvatar: '/assets/icon.png',
+        connectionLost: false,
+        practice: false,
+        code: '',
+        myAvatar: AVATAR,
+        opponentAvatar: AVATAR,
         myHand: [],
-        myCount: 0,
-        handPlaceholder: '等待发牌…',
-        countdown: 0,
-        opponentCount: 0,
         topViews: [],
-        topText: '暂无',
-        topComboLabel: '',
-        statusText: '',
-        myTurn: false,
-        canPass: false,
-        finished: false,
-        winnerText: '',
-        iWon: false,
-        myWins: 0,
-        opponentWins: 0,
-        isPlaying: false,
-        waitingForPlayer: false,
-        canRequest: false,
-        requestingByMe: false,
-        canAccept: false,
-        requestIsRestart: false,
         history: [],
+        countdown: 0,
+        timerWidth: 0,
         selectedCount: 0,
-        selectionHint: '点选手里的牌，组成合法牌型后再出牌',
+        selectionHint: NO_SELECTION,
         selectionReady: false,
         busy: false,
         copied: false,
+        panel: '',
+        music: true,
+        effects: true,
     },
 
     async onLoad(options) {
-        this.setData({ code: (options.code || '').toUpperCase() });
+        const practice = options.mode === 'practice';
+        const code = (options.code || '').toUpperCase();
+        this.selected = [];
+        this.setData(Object.assign({ code, practice }, sound.preferences()));
+        if (practice) {
+            const profile = profileUtil.read() || {};
+            this.myUid = 'local-player';
+            this.applyRoom({
+                owner_id: this.myUid,
+                player2_id: 'local-opponent',
+                owner_profile: profile,
+                player2_profile: { nickname: '练习对手' },
+                state: match.startRound({}),
+            });
+            return;
+        }
+        if (!/^\d{6}$/.test(code)) {
+            this.setData({ loading: false, errorMessage: '房间号有误' });
+            return;
+        }
         this.invite = options.invite === '1';
-        sound.preload();
         const session = await this.ensureUserSession();
+        if (this.closed) return;
         if (session.error || !session.data) {
             getApp().resetSession();
             this.setData({ loading: false, errorMessage: '登录已失效，请返回首页重新登录' });
             return;
         }
         this.myUid = session.data.user.id;
-        this.lastTurnKey = '';
         profileUtil.ensure(session);
-        await this.fetchRoom(true);
-        this.pollTimer = setInterval(() => {
-            this.fetchRoom(false);
-        }, 2000);
+        if (this.visible) this.startPolling();
     },
 
-    // 好友从分享链接进入时可能从未登录过，这里静默完成微信登录。
     async ensureUserSession() {
         const session = await getApp().ensureSession();
         if (!session.error && session.data) return session;
@@ -94,452 +95,426 @@ Page({
                 success: async function (loginRes) {
                     try {
                         const appid = wx.getAccountInfoSync().miniProgram.appId;
-                        const res = await cloud.auth.signInWithWechat(loginRes.code, appid);
-                        if (!res.error) getApp().resetSession();
-                    } catch (e) {
-                        // 登录失败时仍把原始会话返回，由调用方提示。
+                        const result = await cloud.auth.signInWithWechat(loginRes.code, appid);
+                        if (!result.error) getApp().resetSession();
+                        resolve(await getApp().ensureSession());
+                    } catch (error) {
+                        resolve(session);
                     }
-                    resolve(getApp().ensureSession());
                 },
                 fail: function () { resolve(session); },
             });
         });
     },
 
+    onShow() {
+        this.visible = true;
+        sound.enter();
+        if (this.data.practice) {
+            if (!this.practiceEntered) {
+                this.practiceEntered = true;
+                if (!this.data.myTurn) sound.play('deal');
+            }
+            this.syncTurn();
+        }
+        else if (this.myUid) this.startPolling();
+    },
+
+    onHide() {
+        this.visible = false;
+        clearInterval(this.pollTimer);
+        clearInterval(this.countdownTimer);
+        clearTimeout(this.botTimer);
+        this.pollTimer = null;
+        this.countdownTimer = null;
+        this.botTimer = null;
+        sound.leave();
+    },
+
     onUnload() {
-        if (this.pollTimer) clearInterval(this.pollTimer);
-        this.stopCountdown();
+        this.closed = true;
+        this.onHide();
     },
 
-    stopCountdown() {
-        if (this.countdownTimer) {
-            clearInterval(this.countdownTimer);
-            this.countdownTimer = null;
-        }
+    onAudioGesture() {
+        sound.unlock();
     },
 
-    startCountdown() {
-        this.stopCountdown();
-        this.setData({ countdown: 30 });
-        this.countdownTimer = setInterval(() => {
-            if (this.data.busy || !this.room) return;
-            const next = this.data.countdown - 1;
-            if (next <= 0) {
-                this.setData({ countdown: 0 });
-                this.stopCountdown();
-                this.onTimeout();
-            } else {
-                this.setData({ countdown: next });
-            }
-        }, 1000);
-    },
-
-    syncCountdown(state, seat) {
-        const key = [state.status, state.turn, state.round || 1, seat].join('|');
-        const myTurn = state.status === 'playing' && state.turn === seat;
-        if (key === this.lastTurnKey) {
-            if (myTurn && !this.countdownTimer && this.data.countdown === 0) this.startCountdown();
-            return;
-        }
-        this.lastTurnKey = key;
-        this.stopCountdown();
-        if (!myTurn) {
-            this.setData({ countdown: 0 });
-            return;
-        }
-        sound.play('turn');
-        this.startCountdown();
-    },
-
-    onTimeout() {
-        const state = this.room && this.room.state;
-        if (!state || state.status !== 'playing' || state.turn !== this.data.seat) return;
-        if (topCardsOf(state).length === 0) {
-            const key = this.data.seat === 1 ? 'p1' : 'p2';
-            const hand = cards.sortHand((state[key] && state[key].hand) || []);
-            if (hand.length) {
-                wx.showToast({ title: '时间到，自动出牌', icon: 'none' });
-                this.selected = [hand[hand.length - 1]];
-                this.submitSelected();
-            }
-            return;
-        }
-        wx.showToast({ title: '时间到，自动不出', icon: 'none' });
-        this.passTurn();
+    startPolling() {
+        if (this.pollTimer || this.closed) return;
+        this.fetchRoom(!this.room);
+        this.pollTimer = setInterval(() => this.fetchRoom(!this.room), 1200);
     },
 
     async fetchRoom(showError) {
-        if (this.fetching || !this.myUid) return;
+        if (this.fetching || this.data.busy || !this.myUid || this.closed || !this.visible) return;
         this.fetching = true;
-        const res = await store.getRoom(this.data.code);
-        this.fetching = false;
-        if (res.error) {
-            if (showError) this.setData({ loading: false, errorMessage: res.error.message });
-            return;
+        try {
+            const result = await store.getRoom(this.data.code);
+            if (!this.visible || this.closed || this.data.busy) return;
+            if (result.error) {
+                if (showError) this.setData({ loading: false, errorMessage: result.error.message });
+                else if (!this.data.connectionLost) this.setData({ connectionLost: true });
+                this.syncTurn();
+                return;
+            }
+            const room = result.data;
+            if (!room) {
+                this.setData({ loading: false, errorMessage: '房间不存在或已解散' });
+                this.room = null;
+                this.syncTurn();
+                return;
+            }
+            if (this.room && room.version <= this.room.version) {
+                if (this.data.connectionLost) this.setData({ connectionLost: false });
+                this.syncTurn();
+                return;
+            }
+            const member = room.owner_id === this.myUid || room.player2_id === this.myUid;
+            if (member) this.applyRoom(room);
+            else if (!room.player2_id && this.invite && room.state.status === 'waiting') await this.joinByInvite(room);
+            else this.setData({ loading: false, errorMessage: '你不是这间房间的玩家' });
+        } finally {
+            this.fetching = false;
         }
-        if (!res.data) {
-            this.setData({ loading: false, errorMessage: '房间不存在或已解散' });
-            return;
-        }
-        const room = res.data;
-        const isMember = room.owner_id === this.myUid || room.player2_id === this.myUid;
-        if (!isMember && !room.player2_id && this.invite && room.state && room.state.status === 'waiting') {
-            const joined = await this.joinByInvite(room);
-            if (joined) return;
-            return;
-        }
-        if (!isMember && room.player2_id) {
-            this.setData({ loading: false, errorMessage: '你不是这间房间的玩家' });
-            return;
-        }
-        this.room = room;
-        this.render(room);
     },
 
     async joinByInvite(room) {
         const stored = profileUtil.read() || {};
-        const profile = {
-            nickname: stored.nickname || '扑克玩家',
-            avatar: stored.avatar || '/assets/icon.png',
-        };
-        const nextState = Object.assign({}, room.state, {
-            lastAction: profile.nickname + ' 通过邀请加入，等待开始发牌',
-        });
-        const updated = await store.updateRoom(this.data.code, room.version, {
+        const profile = { nickname: stored.nickname || '扑克玩家', avatar: stored.avatar || AVATAR };
+        const result = await store.updateRoom(this.data.code, room.version, {
             player2_id: this.myUid,
             player2_profile: profile,
-            state: nextState,
+            state: Object.assign({}, room.state, { lastAction: profile.nickname + ' 已加入' }),
         });
-        if (updated.error) {
-            this.setData({ loading: false, errorMessage: updated.error.message });
-            return false;
+        if (this.closed) return;
+        if (result.error) {
+            this.setData({ loading: false, errorMessage: result.error.message });
+            return;
         }
-        this.room = updated.data;
-        this.render(updated.data);
-        return true;
+        wx.setStorageSync('poker_recent_code', this.data.code);
+        this.applyRoom(result.data);
     },
 
-    render(room) {
-        const state = room.state || {};
-        const seat = room.owner_id === this.myUid ? 1 : (room.player2_id === this.myUid ? 2 : 0);
+    applyRoom(room) {
+        const state = room.state;
+        const previous = this.room && this.room.state;
+        const seat = room.owner_id === this.myUid ? 1 : 2;
+        const opponentSeat = match.otherSeat(seat);
         const me = profileOf(room, seat);
-        const opponent = profileOf(room, seat === 1 ? 2 : 1);
-        const wins = Object.assign({ 1: 0, 2: 0 }, state.wins || {});
-        const myWins = wins[seat] || 0;
-        const opponentWins = wins[seat === 1 ? 2 : 1] || 0;
-        const myCards = seat === 1
-            ? (state.p1 && state.p1.hand) || []
-            : (seat === 2 && state.p2 && state.p2.hand) || [];
-        const top = topCardsOf(state);
-        const selected = this.selected || [];
-        const sorted = cards.sortHand(myCards);
-        // 手牌按张数自适应：牌多时铺满，牌少时整体居中，露出的牌边随张数变化。
-        const CARD_W = 138;
-        const AREA_W = 698;
-        const expose = sorted.length <= 1
-            ? 0
-            : Math.min(110, Math.max(34, Math.round((AREA_W - CARD_W) / (sorted.length - 1))));
-        const totalWidth = CARD_W + Math.max(0, sorted.length - 1) * expose;
-        const firstMargin = Math.max(0, Math.round((AREA_W - totalWidth) / 2));
-        const myHand = sorted.map(function (code, index) {
-            const view = cards.cardView(code);
-            view.selected = selected.indexOf(code) >= 0;
-            view.ml = index === 0 ? firstMargin : expose - CARD_W;
-            return view;
-        });
-
+        const opponent = profileOf(room, opponentSeat);
+        const hand = cards.sortHand(match.handOf(state, seat));
+        const opponentCount = match.handOf(state, opponentSeat).length;
+        const top = match.topCardsOf(state);
+        const combo = cards.analyzeCombo(top);
+        const latest = lastMove(state);
+        const playing = state.status === 'playing';
+        const finished = state.status === 'finished';
+        const waiting = state.status === 'waiting';
         const requesting = state.status === 'start_requested' || state.status === 'restart_requested';
-        const requestIsRestart = state.status === 'restart_requested';
-        let statusText = '';
-        if (state.status === 'waiting') {
-            statusText = room.player2_id ? '两人已就位，由任一方发起开始' : '等待另一位玩家加入…';
-        } else if (requesting) {
-            statusText = state.requestedBy === seat
-                ? '已请求，等待' + opponent.nickname + '接受'
-                : opponent.nickname + ' 请求' + (requestIsRestart ? '重新开始' : '开始') + '，请确认';
-        } else if (state.status === 'finished') {
-            statusText = state.winner === seat ? '你赢了！' : opponent.nickname + ' 获胜';
-        } else {
-            statusText = state.turn === seat ? '轮到你出牌' : '等待 ' + opponent.nickname + ' 出牌';
-        }
+        const myTurn = playing && state.turn === seat;
+        const wins = state.wins || {};
+        this.room = room;
 
-        const history = (state.history || []).slice(-6).reverse().map((item) => {
-            const name = item.seat === 1 ? profileOf(room, 1).nickname : profileOf(room, 2).nickname;
-            return {
-                id: item.time + '_' + item.seat + '_' + item.type,
-                text: name + (item.type === 'pass' ? ' 选择不出' : ' 出 ' + item.cardText),
-                mine: item.seat === seat,
-            };
-        });
+        this.selected = this.selected.filter(function (code) { return playing && hand.indexOf(code) >= 0; });
+        if (this.moveKey !== turnKey(state)) this.hintIndex = -1;
+        this.suggestions = myTurn ? cards.findPlays(hand, top) : [];
+        const tableOwner = state.top && state.top.seat;
+        const playOwner = tableOwner === seat ? '你' : opponent.nickname;
+        const passOwner = latest && latest.seat === seat ? '你' : opponent.nickname;
+        let status = '';
+        if (playing) status = myTurn ? '轮到你出牌' : '等待对手出牌';
+        else if (finished) status = state.winner === seat ? '本轮胜利' : '本轮落败';
+        else if (requesting) status = state.requestedBy === seat ? '已发出开局请求' : '对手邀请你开局';
+        else status = room.player2_id ? '两人已就位' : '等待好友入座';
 
         this.setData({
             loading: false,
-            roomReady: true,
             errorMessage: '',
+            connectionLost: false,
             round: state.round || 1,
-            remaining: state.remaining || 0,
-            seat: seat,
+            seat,
             myNickname: me.nickname,
-            opponentNickname: opponent.nickname,
+            opponentNickname: room.player2_id ? opponent.nickname : '空座',
             myAvatar: me.avatar,
             opponentAvatar: opponent.avatar,
-            myHand: myHand,
-            myCount: myHand.length,
-            opponentCount: seat === 1
-                ? ((state.p2 && state.p2.hand) || []).length
-                : ((state.p1 && state.p1.hand) || []).length,
+            hasOpponent: !!room.player2_id,
+            opponentCount,
+            myCount: hand.length,
+            myWins: wins[seat] || 0,
+            opponentWins: wins[opponentSeat] || 0,
             topViews: top.map(cards.cardView),
-            topText: top.length ? cards.comboText(top) : '暂无',
-            topComboLabel: top.length ? (cards.analyzeCombo(top) || {}).label || '牌型不符' : '',
-            statusText: statusText,
-            myTurn: state.status === 'playing' && state.turn === seat,
-            canPass: state.status === 'playing' && state.turn === seat && top.length > 0,
-            finished: state.status === 'finished',
-            winnerText: state.status === 'finished'
-                ? (state.winner === seat ? '你先出完了 16 张牌，本轮获胜' : opponent.nickname + ' 先出完了牌，本轮获胜')
-                    + ' · 累计胜场 ' + myWins + ' : ' + opponentWins
-                : '',
-            iWon: state.status === 'finished' && state.winner === seat,
-            myWins: myWins,
-            opponentWins: opponentWins,
-            isPlaying: state.status === 'playing',
-            waitingForPlayer: state.status === 'waiting' && !room.player2_id,
-            canRequest: (state.status === 'waiting' && !!room.player2_id) || state.status === 'finished',
+            comboLabel: combo && combo.label || '',
+            topOwner: tableOwner ? playOwner + ' 出牌' : '',
+            dramatic: !!combo && (combo.type === 'bomb' || combo.type === 'rocket'),
+            tableNote: top.length ? '' : latest && latest.type === 'pass' && playing
+                ? passOwner + (latest.automatic ? ' 超时不出' : ' 不出') + '，' + (myTurn ? '你来领出' : '对手领出')
+                : playing ? (myTurn ? '请选择任意合法牌型领出' : '对手领出')
+                    : requesting ? '开局后将重新洗牌' : '每人 16 张 · 先出完获胜',
+            pulseKey: latest ? [state.round, latest.time, latest.seat, latest.type].join('_') : 'empty_' + (state.round || 0),
+            statusText: status,
+            isPlaying: playing,
+            myTurn,
+            canPass: myTurn && top.length > 0,
+            finished,
+            iWon: finished && state.winner === seat,
+            waitingForPlayer: waiting && !room.player2_id,
+            canRequest: (waiting && !!room.player2_id) || finished,
             requestingByMe: requesting && state.requestedBy === seat,
             canAccept: requesting && state.requestedBy !== seat,
-            requestIsRestart: requestIsRestart,
-            handPlaceholder: (state.status === 'waiting' || requesting) ? '等待发牌…' : (state.status === 'finished' ? '本轮手牌已出完' : '手牌已出完'),
-            history: history,
+            requestIsRestart: state.status === 'restart_requested',
+            history: (state.history || []).slice().reverse().map(function (item, index) {
+                return {
+                    id: item.time + '_' + index,
+                    name: item.seat === seat ? '我' : opponent.nickname,
+                    text: item.type === 'pass' ? (item.automatic ? '超时不出' : '不出') : item.cardText,
+                };
+            }),
         });
-        this.syncCountdown(state, seat);
-        this.updateSelectionHint();
+        this.updateHand(hand);
+        this.playUpdateSound(previous, state, seat, combo);
+        this.syncTurn();
     },
 
-    updateSelectionHint() {
-        const selected = this.selected || [];
+    playUpdateSound(previous, state, seat, combo) {
+        // 轮到我时只响回合提示，避免和对手的出牌声叠在一起。
+        if (state.status === 'playing' && state.turn === seat) return;
+        if (state.status === 'playing' && (!previous || previous.status !== 'playing')) {
+            if (previous) sound.play('deal');
+            return;
+        }
+        if (!previous || previous.status !== 'playing') return;
+        if (state.status === 'finished') {
+            sound.play(state.winner === seat ? 'win' : 'lose');
+            return;
+        }
+        if (turnKey(previous) === turnKey(state)) return;
+        const latest = lastMove(state);
+        if (latest) sound.play(latest.type === 'pass' ? 'pass' :
+            (combo && (combo.type === 'bomb' || combo.type === 'rocket') ? 'bomb' : 'play'));
+    },
+
+    syncTurn() {
         const state = this.room && this.room.state;
-        const top = state ? topCardsOf(state) : [];
-        const myTurn = this.data.myTurn;
-        let hint = '点选手里的牌，组成合法牌型后再出牌';
-        let ready = false;
-        if (selected.length > 0) {
-            const combo = cards.analyzeCombo(selected);
-            if (!combo) {
-                hint = '这个组合不能出：只支持单张、对子、5张以上顺子、3对以上连对、三带一、三带二、飞机（可带单/带对）、炸弹、王炸';
-            } else if (!cards.canBeatCards(selected, top)) {
-                hint = '压不过桌面：' + combo.label + ' 需要同牌型同张数且更大，或出炸弹/王炸';
-            } else {
-                hint = '可以出：' + cards.comboText(selected);
-                ready = true;
+        const key = state ? turnKey(state) : '';
+        if (this.moveKey !== key) {
+            this.moveKey = key;
+            this.deadline = Date.now() + match.TURN_SECONDS * 1000;
+            this.retryAt = 0;
+            clearInterval(this.countdownTimer);
+            clearTimeout(this.botTimer);
+            this.countdownTimer = null;
+            this.botTimer = null;
+        }
+        if (!key) {
+            if (this.data.countdown) this.setData({ countdown: 0, timerWidth: 0 });
+            return;
+        }
+        const myTurn = state.turn === this.data.seat;
+        if (myTurn) {
+            if (!this.visible) return;
+            if (this.announcedTurn !== key && !this.data.connectionLost && Date.now() < this.deadline) {
+                this.announcedTurn = key;
+                sound.play('turn');
             }
-            if (!myTurn) {
-                hint += ' · 轮到你时才能出';
-                ready = false;
+            if (this.countdownTimer) return;
+            this.countdownTimer = setInterval(() => this.tick(), 200);
+            this.tick();
+        } else {
+            if (this.data.countdown) this.setData({ countdown: 0, timerWidth: 0 });
+            if (this.visible && this.data.practice && !this.botTimer) {
+                this.botTimer = setTimeout(() => {
+                    this.botTimer = null;
+                    if (!this.visible || this.moveKey !== key) return;
+                    const current = this.room.state;
+                    this.takeLocalTurn(current.turn, match.practicePlay(current, current.turn), this.data.opponentNickname);
+                }, 900 + Math.random() * 450);
             }
         }
+    },
+
+    tick() {
+        const now = Date.now();
+        const seconds = Math.max(0, Math.ceil((this.deadline - now) / 1000));
+        if (seconds !== this.data.countdown) {
+            this.setData({ countdown: seconds, timerWidth: seconds / match.TURN_SECONDS * 100 });
+        }
+        if (seconds || this.data.busy || this.data.connectionLost || now < this.retryAt || !this.room) return;
+        const { seat, myNickname } = this.data;
+        const state = this.room.state;
+        this.retryAt = now + NETWORK_RETRY_MS;
+        this.takeLocalTurn(seat, match.timeoutPlay(state, seat), myNickname, true);
+    },
+
+    updateHand(hand) {
+        const selected = this.selected;
+        const state = this.room.state;
+        const top = match.topCardsOf(state);
+        const combo = cards.analyzeCombo(selected);
+        const beats = combo && cards.canBeatCards(selected, top);
+        let hint = this.data.isPlaying ? NO_SELECTION : '';
+        if (this.data.myTurn && top.length && !this.suggestions.length) hint = '手上没有能压过的牌，可以不出';
+        if (selected.length) {
+            if (!combo) hint = '这组牌无法组成合法牌型';
+            else if (!beats) hint = combo.label + ' · 压不过桌面';
+            else hint = combo.label + ' · ' + (this.data.myTurn ? '可出牌' : '已预选，等待你的回合');
+        }
+
+        const width = 120;
+        const reveal = hand.length > 1 ? Math.min(92, (694 - width) / (hand.length - 1)) : 0;
         this.setData({
+            myHand: hand.map(function (code, index) {
+                return Object.assign(cards.cardView(code), {
+                    selected: selected.indexOf(code) >= 0,
+                    margin: index ? reveal - width : 0,
+                });
+            }),
             selectedCount: selected.length,
             selectionHint: hint,
-            selectionReady: ready,
+            selectionReady: !!beats && this.data.myTurn,
         });
+    },
+
+    toggleSelect(event) {
+        if (!this.data.isPlaying || this.data.busy) return;
+        sound.unlock();
+        const code = event.currentTarget.dataset.code;
+        const hand = match.handOf(this.room.state, this.data.seat);
+        if (hand.indexOf(code) === -1) return;
+        const index = this.selected.indexOf(code);
+        if (index >= 0) this.selected.splice(index, 1);
+        else this.selected.push(code);
+        this.hintIndex = -1;
+        sound.play('select');
+        this.updateHand(cards.sortHand(hand));
+    },
+
+    onHint() {
+        if (!this.data.myTurn || this.data.busy) return;
+        sound.unlock();
+        if (!this.suggestions.length) {
+            wx.showToast({ title: '没有能压过的牌', icon: 'none' });
+            return;
+        }
+        this.hintIndex = (this.hintIndex + 1) % this.suggestions.length;
+        this.selected = this.suggestions[this.hintIndex].slice();
+        sound.play('select');
+        this.updateHand(cards.sortHand(match.handOf(this.room.state, this.data.seat)));
     },
 
     clearSelection() {
+        if (!this.room || this.data.busy || !this.selected.length) return;
         this.selected = [];
-        this.updateSelectionHint();
-        this.render(this.room);
+        this.hintIndex = -1;
+        this.updateHand(cards.sortHand(match.handOf(this.room.state, this.data.seat)));
     },
 
-    async commit(nextState) {
+    takeLocalTurn(seat, chosen, name, automatic) {
         if (!this.room || this.data.busy) return;
-        this.setData({ busy: true });
-        const res = await store.updateRoom(this.data.code, this.room.version, { state: nextState });
-        this.setData({ busy: false });
-        if (res.error) {
-            wx.showToast({ title: res.error.message, icon: 'none' });
-            await this.fetchRoom(true);
+        const next = match.takeTurn(this.room.state, seat, chosen, name, automatic);
+        if (!next) return;
+        const feedback = automatic ? (chosen.length ? '超时，自动出牌' : '超时，自动不出') : '';
+        this.commit(next, seat === this.data.seat, feedback);
+    },
+
+    onSubmitPlay() {
+        sound.unlock();
+        if (this.data.selectionReady) this.takeLocalTurn(this.data.seat, this.selected, this.data.myNickname);
+    },
+
+    onPass() {
+        sound.unlock();
+        if (this.data.canPass) this.takeLocalTurn(this.data.seat, [], this.data.myNickname);
+    },
+
+    async commit(next, clearSelection, feedback) {
+        if (!this.room || this.data.busy) return;
+        if (this.data.practice) {
+            if (clearSelection) this.selected = [];
+            this.applyRoom(Object.assign({}, this.room, { state: next }));
+            if (feedback) wx.showToast({ title: feedback, icon: 'none' });
             return;
         }
-        this.room = res.data;
-        this.selected = [];
-        this.render(res.data);
+        this.setData({ busy: true });
+        const result = await store.updateRoom(this.data.code, this.room.version, { state: next });
+        if (this.closed) return;
+        this.setData({ busy: false });
+        if (result.error) {
+            this.retryAt = Date.now() + NETWORK_RETRY_MS;
+            if (this.visible) wx.showToast({ title: result.error.message, icon: 'none' });
+            await this.fetchRoom(false);
+            return;
+        }
+        if (clearSelection) this.selected = [];
+        this.applyRoom(result.data);
+        if (feedback && this.visible) wx.showToast({ title: feedback, icon: 'none' });
     },
 
     onStartRequest() {
         if (!this.data.canRequest || this.data.busy) return;
+        sound.unlock();
         const state = this.room.state;
-        const first = state.status === 'waiting';
-        const next = clone(state);
-        next.previousStatus = state.status;
-        next.status = first ? 'start_requested' : 'restart_requested';
-        next.requestedBy = this.data.seat;
-        next.lastAction = this.data.myNickname + (first ? ' 请求开始' : ' 请求重新开始') + '，等待对方接受';
-        this.commit(next);
+        if (this.data.practice) {
+            this.commit(match.startRound(state));
+            return;
+        }
+        this.commit(Object.assign({}, state, {
+            previousStatus: state.status,
+            status: state.status === 'waiting' ? 'start_requested' : 'restart_requested',
+            requestedBy: this.data.seat,
+        }));
     },
 
     onCancelRequest() {
-        if (!this.data.requestingByMe || this.data.busy) return;
+        if (!this.data.requestingByMe && !this.data.canAccept) return;
         const state = this.room.state;
-        const next = clone(state);
-        next.status = state.previousStatus || (state.status === 'start_requested' ? 'waiting' : 'finished');
-        next.previousStatus = '';
-        next.requestedBy = 0;
-        next.lastAction = this.data.myNickname + ' 已取消请求';
-        this.commit(next);
+        this.commit(Object.assign({}, state, {
+            status: state.previousStatus || (state.status === 'start_requested' ? 'waiting' : 'finished'),
+            previousStatus: '',
+            requestedBy: 0,
+        }));
     },
 
     onAccept() {
         if (!this.data.canAccept || this.data.busy) return;
+        sound.unlock();
         const state = this.room.state;
-        const first = state.status === 'start_requested';
-        const roundNo = first ? 1 : (state.round || 1) + 1;
-        // 首轮先手随机，避免房主固定先拿第 1 张、固定先出造成偏差；之后由上一轮赢家先手。
-        // makeRound 内部从 startSeat 开始一人一张交替发牌，双方拿到牌的概率完全对称。
-        const startSeat = first ? (Math.random() < 0.5 ? 1 : 2) : (state.winner || 1);
-        const dealt = cards.makeRound(startSeat, roundNo);
-        const next = Object.assign({}, state, dealt, {
-            round: roundNo,
-            status: 'playing',
-            requestedBy: 0,
-            previousStatus: '',
-            lastAction: this.data.myNickname + ' 已接受，第 ' + roundNo + ' 轮由 ' + profileOf(this.room, startSeat).nickname + ' 先拿第 1 张并先出（一人一张交替发）',
-        });
-        this.commit(next);
-    },
-
-    toggleSelect(event) {
-        // 任何时候都能提前选牌；是否轮到只影响能否出牌。
-        if (!this.room || !this.data.roomReady) return;
-        const code = event.currentTarget.dataset.code;
-        const selected = (this.selected || []).slice();
-        const index = selected.indexOf(code);
-        if (index >= 0) {
-            selected.splice(index, 1);
-        } else {
-            selected.push(code);
-        }
-        this.selected = selected;
-        this.render(this.room);
-    },
-
-    onSubmitPlay() {
-        sound.play('play');
-        this.submitSelected();
-    },
-
-    submitSelected() {
-        const chosen = this.selected || [];
-        const state = this.room && this.room.state;
-        if (!state || state.status !== 'playing' || state.turn !== this.data.seat) {
-            wx.showToast({ title: '还没轮到你', icon: 'none' });
-            return;
-        }
-        if (chosen.length === 0) {
-            wx.showToast({ title: '请先选牌', icon: 'none' });
-            return;
-        }
-        if (!cards.analyzeCombo(chosen)) {
-            wx.showToast({ title: '牌型不支持', icon: 'none' });
-            return;
-        }
-        if (!cards.canBeatCards(chosen, topCardsOf(state))) {
-            wx.showToast({ title: '压不过桌面', icon: 'none' });
-            return;
-        }
-
-        const next = clone(state);
-        const key = this.data.seat === 1 ? 'p1' : 'p2';
-        const hand = next[key].hand.filter(function (item) { return chosen.indexOf(item) < 0; });
-        next[key].hand = hand;
-        // 桌面牌按从小到大固定排列，不受玩家点选顺序影响。
-        const shown = cards.sortTable(chosen);
-        const text = cards.comboText(shown);
-        next.top = { cards: shown, seat: this.data.seat };
-        next.turn = this.data.seat === 1 ? 2 : 1;
-        next.lastAction = this.data.myNickname + ' 出 ' + text;
-        next.history = (next.history || []).concat([{
-            seat: this.data.seat,
-            type: 'play',
-            cardText: text,
-            time: Date.now(),
-        }]).slice(-20);
-        if (hand.length === 0) {
-            next.status = 'finished';
-            next.winner = this.data.seat;
-            next.turn = 0;
-            const wins = Object.assign({ 1: 0, 2: 0 }, state.wins || {});
-            wins[this.data.seat] = (wins[this.data.seat] || 0) + 1;
-            next.wins = wins;
-            next.results = (state.results || []).concat([{
-                round: state.round || 1,
-                winner: this.data.seat,
-                time: Date.now(),
-            }]).slice(-100);
-        }
-        this.commit(next);
-    },
-
-    onPass() {
-        sound.play('pass');
-        this.passTurn();
-    },
-
-    passTurn() {
-        const state = this.room.state;
-        if (state.status !== 'playing' || state.turn !== this.data.seat) {
-            wx.showToast({ title: '还没轮到你', icon: 'none' });
-            return;
-        }
-        if (topCardsOf(state).length === 0) {
-            wx.showToast({ title: '桌面无牌，请出合法牌型', icon: 'none' });
-            return;
-        }
-        const next = clone(state);
-        next.top = null;
-        next.turn = this.data.seat === 1 ? 2 : 1;
-        next.lastAction = this.data.myNickname + ' 不出，桌面清空';
-        next.history = (next.history || []).concat([{
-            seat: this.data.seat,
-            type: 'pass',
-            cardText: '',
-            time: Date.now(),
-        }]).slice(-20);
-        this.commit(next);
+        this.commit(match.startRound(state.status === 'start_requested' ? Object.assign({}, state, { round: 0 }) : state));
     },
 
     onCopyCode() {
-        const self = this;
         wx.setClipboardData({
             data: this.data.code,
-            success: function () {
-                self.setData({ copied: true });
-            },
+            success: () => this.setData({ copied: true }),
         });
     },
 
     onShareAppMessage() {
-        return {
-            title: this.data.myNickname + ' 邀请你玩双人扑克，房间号 ' + this.data.code,
-            path: '/pages/game/game?code=' + this.data.code + '&invite=1',
-        };
+        return this.data.practice
+            ? { title: '双人斗地主', path: '/pages/index/index' }
+            : { title: this.data.myNickname + ' 邀请你来打斗地主 · ' + this.data.code,
+                path: '/pages/game/game?code=' + this.data.code + '&invite=1' };
     },
 
-    onProfile() {
-        wx.navigateTo({ url: '/pages/profile/profile' });
-    },
-
-    onTestSound() {
+    openPanel(event) {
         sound.unlock();
-        sound.preload();
-        sound.play('turn');
-        wx.showToast({ title: '叮咚～听到声音了吗？无声请查手机媒体音量', icon: 'none', duration: 2500 });
+        this.setData({ panel: event.currentTarget.dataset.panel });
+    },
+
+    closePanel() {
+        this.setData({ panel: '' });
+    },
+
+    keepPanelOpen() {},
+
+    onAudioSetting(event) {
+        const name = event.currentTarget.dataset.name;
+        sound.unlock();
+        this.setData(sound.setPreference(name, event.detail.value));
+        if (name === 'effects' && event.detail.value) sound.play('turn');
     },
 
     onLeave() {
-        wx.navigateBack({
-            fail: function () {
-                wx.reLaunch({ url: '/pages/index/index' });
-            },
-        });
+        wx.navigateBack({ fail: function () { wx.reLaunch({ url: '/pages/index/index' }); } });
     },
 });
