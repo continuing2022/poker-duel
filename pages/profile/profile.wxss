@@ -1,0 +1,174 @@
+page {
+    background: #f5f5f7;
+}
+
+.page {
+    min-height: 100vh;
+    padding: 40rpx 28rpx 60rpx;
+    box-sizing: border-box;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+    color: #1d1d1f;
+}
+
+.state-card {
+    display: flex;
+    min-height: 70vh;
+    align-items: center;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.state-text {
+    margin-top: 16rpx;
+    color: #8e8e93;
+    font-size: 26rpx;
+}
+
+.spinner {
+    width: 48rpx;
+    height: 48rpx;
+    border: 5rpx solid #e5e5ea;
+    border-top-color: #1f7a5c;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+.hero {
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+    padding: 20rpx 0 28rpx;
+}
+
+.avatar {
+    width: 170rpx;
+    height: 170rpx;
+    border-radius: 34rpx;
+    background: #eaff53;
+    box-shadow: 0 12rpx 30rpx rgba(0, 0, 0, 0.1);
+}
+
+.nickname {
+    margin-top: 18rpx;
+    font-size: 36rpx;
+    font-weight: 600;
+}
+
+.hero-sub {
+    margin-top: 8rpx;
+    color: #8e8e93;
+    font-size: 23rpx;
+}
+
+.error {
+    margin-bottom: 20rpx;
+    padding: 18rpx 22rpx;
+    border-radius: 16rpx;
+    background: #ffeceb;
+    color: #d70015;
+    font-size: 23rpx;
+}
+
+.stats {
+    display: flex;
+    padding: 26rpx 10rpx;
+    border-radius: 28rpx;
+    background: #ffffff;
+    box-shadow: 0 10rpx 30rpx rgba(0, 0, 0, 0.05);
+}
+
+.stat {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    flex-direction: column;
+}
+
+.stat-num {
+    font-size: 40rpx;
+    font-weight: 700;
+    color: #1f7a5c;
+    font-variant-numeric: tabular-nums;
+}
+
+.stat-label {
+    margin-top: 8rpx;
+    color: #8e8e93;
+    font-size: 21rpx;
+}
+
+.section {
+    margin-top: 28rpx;
+    padding: 24rpx;
+    border-radius: 28rpx;
+    background: #ffffff;
+    box-shadow: 0 10rpx 30rpx rgba(0, 0, 0, 0.05);
+}
+
+.section-title {
+    display: block;
+    margin-bottom: 10rpx;
+    font-size: 27rpx;
+    font-weight: 600;
+}
+
+.empty {
+    padding: 36rpx 10rpx;
+    color: #b0b0b5;
+    font-size: 23rpx;
+    text-align: center;
+}
+
+.room-row {
+    display: flex;
+    padding: 18rpx 0;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 2rpx solid #f2f2f5;
+}
+
+.room-main {
+    display: flex;
+    flex-direction: column;
+}
+
+.room-code {
+    font-size: 26rpx;
+    font-weight: 600;
+}
+
+.room-meta {
+    margin-top: 6rpx;
+    color: #8e8e93;
+    font-size: 21rpx;
+}
+
+.room-score {
+    display: flex;
+    align-items: center;
+}
+
+.win, .loss {
+    margin-left: 14rpx;
+    font-size: 24rpx;
+    font-weight: 600;
+}
+
+.win { color: #1f7a5c; }
+.loss { color: #8e8e93; }
+
+.back-button {
+    width: 100%;
+    height: 84rpx;
+    margin-top: 28rpx;
+    border-radius: 20rpx;
+    background: #1f7a5c;
+    color: #ffffff;
+    font-size: 28rpx;
+    font-weight: 600;
+    line-height: 84rpx;
+}

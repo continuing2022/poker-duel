@@ -1,0 +1,52 @@
+<view class="page">
+    <view wx:if="{{loading}}" class="state-card">
+        <view class="spinner"></view>
+        <text class="state-text">正在读取战绩…</text>
+    </view>
+
+    <block wx:else>
+        <view class="hero">
+            <image class="avatar" src="{{avatar || '/assets/icon.png'}}" mode="aspectFill" />
+            <text class="nickname">{{nickname}}</text>
+            <text class="hero-sub">累计胜场会在这里持续记录</text>
+        </view>
+
+        <view wx:if="{{errorMessage}}" class="error">{{errorMessage}}</view>
+
+        <view class="stats">
+            <view class="stat">
+                <text class="stat-num">{{wins}}</text>
+                <text class="stat-label">胜场</text>
+            </view>
+            <view class="stat">
+                <text class="stat-num">{{losses}}</text>
+                <text class="stat-label">负场</text>
+            </view>
+            <view class="stat">
+                <text class="stat-num">{{rounds}}</text>
+                <text class="stat-label">总轮数</text>
+            </view>
+            <view class="stat">
+                <text class="stat-num">{{winRate}}</text>
+                <text class="stat-label">胜率</text>
+            </view>
+        </view>
+
+        <view class="section">
+            <text class="section-title">对局记录</text>
+            <view wx:if="{{rooms.length === 0}}" class="empty">还没有对局，去首页创建一个房间吧。</view>
+            <view wx:for="{{rooms}}" wx:key="code" class="room-row">
+                <view class="room-main">
+                    <text class="room-code">房间 {{item.code}}</text>
+                    <text class="room-meta">第 {{item.round}} 轮 · {{item.status}}</text>
+                </view>
+                <view class="room-score">
+                    <text class="win">{{item.myWins}} 胜</text>
+                    <text class="loss">{{item.myLosses}} 负</text>
+                </view>
+            </view>
+        </view>
+
+        <button class="back-button" bindtap="onBack">返回</button>
+    </block>
+</view>

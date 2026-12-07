@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="276" height="396" viewBox="0 0 276 396">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe9a8"/>
+      <stop offset="0.55" stop-color="#f9c23b"/>
+      <stop offset="1" stop-color="#e59a00"/>
+    </linearGradient>
+    <linearGradient id="robe" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6b7280"/>
+      <stop offset="1" stop-color="#1f2937"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="272" height="392" rx="20" fill="#ffffff" stroke="#d9d9de" stroke-width="4"/>
+  <text x="16" y="46" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="34" font-weight="700" fill="#1f2937">小</text>
+  <text x="16" y="84" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="34" font-weight="700" fill="#1f2937">王</text>
+  <path d="M 84 158 L 70 122 L 92 142 L 96 104 L 118 132 L 138 92 L 158 132 L 180 104 L 184 142 L 206 122 L 192 158 Z" fill="url(#gold)" stroke="#c98b00" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="96" cy="110" r="6" fill="#1565c0" stroke="#ffffff" stroke-width="2"/>
+  <circle cx="138" cy="98" r="7" fill="#26a69a" stroke="#ffffff" stroke-width="2"/>
+  <circle cx="180" cy="110" r="6" fill="#1565c0" stroke="#ffffff" stroke-width="2"/>
+  <rect x="86" y="150" width="104" height="16" rx="7" fill="url(#gold)" stroke="#c98b00" stroke-width="3"/>
+  <circle cx="138" cy="211" r="52" fill="#ffe0bd" stroke="#d9a066" stroke-width="3"/>
+  <ellipse cx="120" cy="202" rx="5" ry="7" fill="#3a2b20"/>
+  <ellipse cx="156" cy="202" rx="5" ry="7" fill="#3a2b20"/>
+  <path d="M 109 189 Q 120 183 130 189" fill="none" stroke="#8a5a3b" stroke-width="3" stroke-linecap="round"/>
+  <path d="M 146 189 Q 156 183 167 189" fill="none" stroke="#8a5a3b" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="109" cy="218" r="8" fill="#ff9a9a" opacity="0.55"/>
+  <circle cx="167" cy="218" r="8" fill="#ff9a9a" opacity="0.55"/>
+  <path d="M 121 224 Q 138 240 155 224" fill="none" stroke="#8a5a3b" stroke-width="4" stroke-linecap="round"/>
+  <path d="M 92 253 Q 110 278 138 278 Q 166 278 184 253 L 176 290 Q 138 310 100 290 Z" fill="url(#robe)" stroke="#111827" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="105" cy="262" r="10" fill="#ffffff" opacity="0.9"/>
+  <circle cx="126" cy="274" r="10" fill="#ffffff" opacity="0.9"/>
+  <circle cx="150" cy="274" r="10" fill="#ffffff" opacity="0.9"/>
+  <circle cx="171" cy="262" r="10" fill="#ffffff" opacity="0.9"/>
+  <rect x="30" y="318" width="216" height="46" rx="13" fill="#f3f4f6" stroke="#d1d5db" stroke-width="2"/>
+  <text x="138" y="351" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="800" letter-spacing="3" fill="#1f2937">JOKER</text>
+  <text x="138" y="383" text-anchor="middle" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="20" font-weight="700" fill="#1f2937">小 王</text>
+</svg>

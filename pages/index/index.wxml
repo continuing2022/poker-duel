@@ -1,0 +1,50 @@
+<view class="page">
+    <view class="hero">
+        <view class="hero-card hero-card-left"><text>A♠</text></view>
+        <view class="hero-card hero-card-right"><text>K♥</text></view>
+        <text class="eyebrow">TWO PLAYER CARD GAME</text>
+        <text class="title">双人扑克</text>
+        <text class="subtitle">一副牌 · 每人16张 · 两人联机</text>
+        <text class="hero-profile" bindtap="onProfile">个人中心 ›</text>
+    </view>
+
+    <view wx:if="{{authState === 'checking'}}" class="panel">
+        <view class="spinner"></view>
+        <text class="panel-text">正在检查登录状态…</text>
+    </view>
+
+    <view wx:elif="{{authState === 'signed-out'}}" class="panel">
+        <text class="panel-title">先登录，再开桌</text>
+        <text class="hint">两人各用一台手机，通过同一个房间号进入牌局。</text>
+        <text wx:if="{{loginError}}" class="error-text">{{loginError}}</text>
+        <button class="primary-button" loading="{{loggingIn}}" disabled="{{loggingIn}}" bindtap="onLogin">微信登录</button>
+    </view>
+
+    <view wx:else class="panel">
+        <view class="profile-greeting">{{profileNickname || '扑克玩家'}}，来开一桌</view>
+        <text class="panel-title">创建或加入房间</text>
+        <button class="primary-button" loading="{{busy}}" disabled="{{busy}}" bindtap="onCreate">创建房间</button>
+
+        <view class="divider"><text>或者</text></view>
+
+        <input class="code-input" placeholder="输入 6 位数字房间号" maxlength="6" type="number" value="{{codeInput}}" bindinput="onCodeInput" />
+        <button class="secondary-button" loading="{{busy}}" disabled="{{busy}}" bindtap="onJoin">加入房间</button>
+
+        <view wx:if="{{recentCode}}" class="recent" bindtap="useRecent">
+            <text>上次房间：{{recentCode}}</text>
+            <text class="recent-link">点击填入</text>
+        </view>
+        <text wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</text>
+    </view>
+
+    <view class="rules">
+        <text class="rules-title">这一轮怎么玩</text>
+        <view class="rule-row"><text class="rule-no">1</text><text>一副 54 张牌（含大小王）洗好后，从随机一方开始「我一张、对面一张」交替发，每人 16 张；剩下 22 张本轮不抓。首轮先手随机，之后由上一轮赢家先手。</text></view>
+        <view class="rule-row"><text class="rule-no">2</text><text>只能出：单张、对子、5 张及以上顺子、3 对及以上连对（如 334455）、三带一、三带二、飞机（如 333444，可带单张或带对子）、炸弹（四张同点）、王炸；其他组合不能出。</text></view>
+        <view class="rule-row"><text class="rule-no">3</text><text>牌力从大到小：大王、小王、2、A、K、Q、J、10…3。A 比 K 大，但比 2 小。</text></view>
+        <view class="rule-row"><text class="rule-no">4</text><text>压牌要同牌型同张数且主牌更大；炸弹可压普通牌，王炸最大。压不起可以点「不出」。桌面牌从左到右按从小到大排列。</text></view>
+        <view class="rule-row"><text class="rule-no">5</text><text>一方「不出」后桌面清空，由上一手重新出牌；先出完 16 张者胜，一轮结束后重新洗牌，胜场可在个人中心查看。</text></view>
+    </view>
+
+    <text class="version">版本 v1.8 · 2026-12-07 · 桌面排序版</text>
+</view>
