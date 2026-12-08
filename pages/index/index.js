@@ -7,7 +7,7 @@ function profileForRoom(session) {
     const profile = profileUtil.ensure(session) || {};
     return {
         nickname: profile.nickname || '扑克玩家',
-        avatar: profile.avatar || '/assets/icon.png',
+        avatar: profile.avatar || '/assets/cards/lounge-avatar.jpg',
     };
 }
 
@@ -38,7 +38,7 @@ Page({
         busy: false,
         errorMessage: '',
         profileNickname: '',
-        hasProfile: false,
+        showRules: false,
     },
 
     async onShow() {
@@ -58,7 +58,6 @@ Page({
             authState: 'signed-in',
             recentCode: wx.getStorageSync('poker_recent_code') || '',
             profileNickname: profile.nickname || '扑克玩家',
-            hasProfile: false,
         });
     },
 
@@ -97,17 +96,36 @@ Page({
 
     useRecent() {
         this.setData({ codeInput: this.data.recentCode, errorMessage: '' });
+        this.onJoin();
+    },
+
+    toggleRules() {
+        this.setData({ showRules: !this.data.showRules });
+    },
+
+    onPractice() {
+        sound.unlock();
+        wx.navigateTo({ url: '/pages/game/game?mode=practice' });
     },
 
     async onCreate() {
         if (this.data.busy) return;
         sound.unlock();
-        sound.preload();
         this.setData({ busy: true, errorMessage: '' });
-        const code = store.generateCode();
         const sessionRes = await getApp().ensureSession();
+        if (sessionRes.error || !sessionRes.data) {
+            getApp().resetSession();
+            this.setData({ busy: false, authState: 'signed-out' });
+            return;
+        }
         const profile = profileForRoom(sessionRes);
-        const res = await store.createRoom(code, waitingState(), profile);
+        let code;
+        let res;
+        for (let attempt = 0; attempt < 3; attempt++) {
+            code = store.generateCode();
+            res = await store.createRoom(code, waitingState(), profile);
+            if (!res.error || res.error.code !== '23505') break;
+        }
         this.setData({ busy: false });
         if (res.error) {
             this.setData({ errorMessage: res.error.message });
@@ -119,7 +137,6 @@ Page({
 
     async onJoin() {
         sound.unlock();
-        sound.preload();
         const code = this.data.codeInput;
         if (!/^\d{6}$/.test(code)) {
             this.setData({ errorMessage: '请输入 6 位数字房间号' });
@@ -145,8 +162,9 @@ Page({
             return;
         }
         const room = found.data;
-        if (room.owner_id === uid) {
+        if (room.owner_id === uid || room.player2_id === uid) {
             this.setData({ busy: false });
+            wx.setStorageSync('poker_recent_code', code);
             wx.navigateTo({ url: '/pages/game/game?code=' + code });
             return;
         }

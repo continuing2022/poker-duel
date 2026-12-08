@@ -6,9 +6,9 @@
 
     <block wx:else>
         <view class="hero">
-            <image class="avatar" src="{{avatar || '/assets/icon.png'}}" mode="aspectFill" />
+            <image class="avatar" src="{{avatar}}" mode="aspectFill" />
             <text class="nickname">{{nickname}}</text>
-            <text class="hero-sub">累计胜场会在这里持续记录</text>
+            <text class="hero-sub">好友对局战绩</text>
         </view>
 
         <view wx:if="{{errorMessage}}" class="error">{{errorMessage}}</view>
@@ -47,6 +47,6 @@
             </view>
         </view>
 
-        <button class="back-button" bindtap="onBack">返回</button>
+        <button class="gold-button back-button" bindtap="onBack">返回大厅</button>
     </block>
 </view>

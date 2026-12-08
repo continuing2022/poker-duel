@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#091914">
+    <title>双人斗地主 · 单人练习</title>
+    <link rel="stylesheet" href="web/table.css">
+    <script defer src="utils/cards.js"></script>
+    <script defer src="utils/match.js"></script>
+    <script defer src="web/audio.js"></script>
+    <script defer src="web/table.js"></script>
+</head>
+<body>
+    <header class="site-head">
+        <div class="head-inner">
+            <div class="brand"><span aria-hidden="true">♠</span><strong>双人斗地主</strong></div>
+            <button id="audio-button" type="button" class="small-button">声音设置</button>
+        </div>
+    </header>
+
+    <main class="layout">
+        <section class="game-column" aria-label="单人练习牌桌">
+            <div class="table-header">
+                <h1>单人练习</h1>
+                <span id="round">准备中</span>
+            </div>
+            <div class="felt" id="felt">
+                <div class="opponent" id="opponent" hidden>
+                    <span class="avatar opponent-avatar" aria-hidden="true">♦</span>
+                    <div><strong>练习对手</strong><span id="opponent-note">手牌 16 张</span></div>
+                    <div id="opponent-count" class="back" aria-hidden="true">16</div>
+                </div>
+                <div id="welcome" class="welcome">
+                    <div class="welcome-copy">
+                        <p>一副牌，两个人</p>
+                        <h2>双人斗地主</h2>
+                        <p>每人 16 张 · 先出完获胜</p>
+                        <button id="start" class="gold" type="button">开始练习 <span aria-hidden="true">›</span></button>
+                    </div>
+                </div>
+                <div id="table-event" class="table-event" hidden>
+                    <span class="watermark" aria-hidden="true">♠</span>
+                    <div class="event-body">
+                        <h2 id="status" aria-live="polite"></h2>
+                        <p id="table-note"></p>
+                        <div id="played" class="played" aria-label="桌面牌"></div>
+                        <button id="next" class="gold next-button" type="button" hidden>再来一轮</button>
+                    </div>
+                </div>
+            </div>
+            <section id="player" class="player" aria-label="你的手牌" hidden>
+                <div class="player-header">
+                    <span class="avatar" aria-hidden="true">♠</span>
+                    <div><strong id="my-seat">我</strong><span id="my-count">手牌 16 张</span></div>
+                    <div class="timer" id="timer" hidden>
+                        <span id="time-left"></span>
+                        <div class="timer-track"><div id="timer-fill"></div></div>
+                    </div>
+                </div>
+                <div id="hand" class="hand"></div>
+                <div class="selection">
+                    <span id="selection-note" aria-live="polite"></span>
+                    <button id="clear" class="bare-button" type="button" hidden>清空</button>
+                </div>
+                <div class="actions">
+                    <button id="pass" type="button">不出</button>
+                    <button id="hint" type="button">提示</button>
+                    <button id="play" type="button">出牌</button>
+                </div>
+            </section>
+        </section>
+
+        <aside class="sidebar" aria-label="战绩与规则">
+            <section class="side-panel score-panel">
+                <h2>本桌战绩</h2>
+                <div class="score">
+                    <div><strong id="wins">0</strong><span>我</span></div>
+                    <span class="score-divider">:</span>
+                    <div><strong id="losses">0</strong><span>练习对手</span></div>
+                </div>
+            </section>
+            <details class="side-panel history" open>
+                <summary>出牌记录</summary>
+                <ol id="history"><li>本轮还没有出牌记录</li></ol>
+            </details>
+            <details class="side-panel rules">
+                <summary>玩法说明</summary>
+                <p>双方各拿 16 张，先出完获胜。首轮随机先手，续局由上轮赢家先出。</p>
+                <p>可出单张、对子、顺子（至少 5 张）、连对（至少 3 对）、三带一、三带二、飞机（可带单或对子）、炸弹和王炸。2 和大小王不能连成顺子、连对或飞机主体。</p>
+                <p>跟牌需同牌型同张数且主牌更大。炸弹可压普通牌，王炸最大。一方不出后，另一方重新领出。</p>
+                <p>每手 30 秒。跟牌超时会不出，领出超时会出最小单张。</p>
+            </details>
+        </aside>
+    </main>
+
+    <footer class="site-footer">
+        <span>好友对局可在微信小程序内创建房间。</span>
+        <a href="poker-duel-sim.html">联机回放 ›</a>
+    </footer>
+
+    <dialog id="audio-dialog" aria-labelledby="audio-heading">
+        <form method="dialog">
+            <div class="dialog-head">
+                <h2 id="audio-heading">声音设置</h2>
+                <button class="small-button" type="submit">关闭</button>
+            </div>
+            <label>背景音乐 <input type="checkbox" id="music-setting" checked></label>
+            <label>牌桌音效 <input type="checkbox" id="effects-setting" checked></label>
+        </form>
+    </dialog>
+</body>
+</html>

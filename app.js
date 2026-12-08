@@ -3,7 +3,7 @@ const sound = require('./utils/sound');
 
 App({
     globalData: {
-        appName: '双人扑克',
+        appName: '双人斗地主',
     },
 
     onLaunch() {
